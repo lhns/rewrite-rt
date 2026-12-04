@@ -1,0 +1,455 @@
+- id: gate-dr-spike
+  title: "DynamoRIO inside the gVisor sandbox"
+  track: gate
+  kind: spike
+  state: in-progress
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: 2026-12-04
+  end: ""
+  folded: []
+  overview: true
+  plain: "Runs DynamoRIO and v3compat-run as guest programs inside gvisor-windows, against a Linux control; first question is DynamoRIO's %gs TLS against the Windows TEB in the stub processes."
+  notes: "Lives in lhns/gvisor-windows (branch dr-spike, node platform-dynamorio-mode there). Done when: its results write-up says whether static, dynamic, JIT, threaded and signal-heavy programs match the control, and what the %gs problem needs (fork, engine or neither)."
+
+- id: gate-design-review
+  title: "Owner reviews this design"
+  track: gate
+  kind: decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "The owner answers the open questions in docs/design.md (pin ownership, where the avx2 pass lives, Go consumers, plugin loading, licence)."
+  notes: "Done when: each open question has an answer recorded in the design or an ADR."
+
+- id: gate-build-decision
+  title: "Build the runtime or not"
+  track: gate
+  kind: decision
+  state: blocked
+  outcome: n/a
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [gate-dr-spike, gate-design-review]
+  replaced_by: []
+  lane: owner
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "Build the runtime only if DynamoRIO runs in the sandbox, giving it a second consumer; otherwise extract only the standalone crates and leave v3compat as it is."
+  notes: "Accepting means ADR 0001 becomes Accepted. Declining means only the analysis track continues."
+
+- id: analysis-decoder
+  title: "Shared x86 decoder wrapper"
+  track: analysis
+  kind: change
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: []
+  replaced_by: []
+  lane: local
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "One place that decodes x86-64 bytes with iced-x86 the way the code/data rule needs, for tools and tests (never for executed code inside DynamoRIO)."
+  notes: "Done when: the instruction classes of the data test are exposed and tested against capstone's or DR's results on the corpus."
+
+- id: analysis-unwind-ranges
+  title: "Code and data from unwind tables"
+  track: analysis
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [analysis-decoder, analysis-corpus]
+  replaced_by: []
+  lane: local
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "Finds which bytes of a file's executable sections no unwind entry covers and whether a site there looks like data, as gvisor-windows ADR 0042 does in Go."
+  notes: "Done when: gvisor-windows' numbers reproduce (all 506 real syscalls outside FDEs in ld-musl and Debian 12 libc classify as code, all 229 sites in libcrypto 3.3's gaps as data), with fuzzers on the parser and the rule."
+
+- id: analysis-corpus
+  title: "Shared test corpus"
+  track: analysis
+  kind: change
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: []
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "Small programs that break naive rewriters (data in code, OpenSSL tables in .text, JIT, unpackers, syscalls outside unwind info), with expected results, built in CI."
+  notes: "Done when: jitdata, texttable, clone3, muslcxx, the packed static loop and the OpenSSL 3.3 known answers build and pass natively in CI, third-party binaries fetched by digest."
+
+- id: analysis-go-consumers
+  title: "Go engine use of crates"
+  track: analysis
+  kind: decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "gvisor-windows' patcher is Go: call the Rust crate through a C ABI, or keep the rule in Go and share only the corpus."
+  notes: "Open question 4 of the design."
+
+- id: analysis-page-policy
+  title: "Lazy per-page policy"
+  track: analysis
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [analysis-unwind-ranges, analysis-go-consumers]
+  replaced_by: []
+  lane: local
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "Decides once per page, when it is first mapped or run, how it is handled: trusted code, code with data, writable code, or refused."
+  notes: "Done when: classes are computed for every corpus case and both consumers' mappings of the classes are written down."
+
+- id: analysis-learned-lists
+  title: "Per-binary learned lists"
+  track: analysis
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [gate-build-decision, analysis-unwind-ranges]
+  replaced_by: []
+  lane: local
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "Facts a trusted run learned about a binary (data gaps, real code sites, refused forms), stored by build-id and read-only at run time."
+  notes: "Done when: format, checksum, fail-closed reader and the -learned-digest cache-key input are tested."
+
+- id: dr-bindings
+  title: "Raw bindings to the fork"
+  track: dr
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [gate-build-decision]
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "Rust declarations generated from the pinned DynamoRIO headers, plus a small C file exposing its instruction-building macros as functions."
+  notes: "Done when: bindings for the pin are committed, CI regenerates them and fails on a difference, and a no-op client built from them loads under DR."
+
+- id: dr-safe-layer
+  title: "Safe wrapper over DynamoRIO"
+  track: dr
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [dr-bindings]
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "Types that keep DynamoRIO's ownership rules (callback contexts, instruction lists, TLS slots, its heap) so a pass cannot misuse them."
+  notes: "Done when: allocator, TLS, locks and IR types are tested in DR standalone mode and under a client."
+
+- id: core-plugin-api
+  title: "Pass interface and C ABI"
+  track: core
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [dr-safe-layer]
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "The contract a pass implements, in Rust or C, and the composition rules the runtime checks when several passes are combined."
+  notes: "Done when: rewrite_rt.h and the Pass trait exist, a C and a Rust test pass run in one product, and conflicting declarations refuse to start."
+
+- id: core-runtime
+  title: "Runtime with no passes"
+  track: core
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [core-plugin-api, ops-ci]
+  replaced_by: []
+  lane: lab
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "The runtime with exec policy and DynamoRIO defaults but no passes, proven as stable as DynamoRIO alone."
+  notes: "Done when: regstress 0 of 1,020 and signal stress 0 of 1,300 under it, and startup within noise of v3compat's empty client (migration step 1)."
+
+- id: core-launcher
+  title: "Shared static launcher"
+  track: core
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [gate-build-decision]
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "v3compat's libc-free launcher, generalised so each product gets its own named launcher and environment variables."
+  notes: "Done when: v3compat's exec tests pass through it with v3compat's variable names."
+
+- id: core-cache-key
+  title: "Cache key covers the pass set"
+  track: core
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [core-runtime]
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "The existing translation cache keeps working with several passes: the selection and learned lists are part of its key."
+  notes: "Done when: verify mode is clean over the corpus for every product, and changing -passes or the learned lists misses."
+
+- id: ops-ci
+  title: "Linux CI and link checks"
+  track: ops
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [dr-bindings]
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "CI that builds against the pinned fork and rejects shipped code that uses libc, thread-locals or instructions above AVX1."
+  notes: "Done when: the undefined-symbol, TLS-section and AVX1 scans run on every push and each fails on a planted violation."
+
+- id: ops-release
+  title: "Product release tarball"
+  track: ops
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [core-runtime, core-launcher]
+  replaced_by: []
+  lane: ci-linux
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "A tag builds one self-contained tarball per product, as v3compat's release does today."
+  notes: "Done when: a test tag yields a tarball whose ELFs need nothing outside it."
+
+- id: pass-avx2-home
+  title: "Where the AVX2 pass lives"
+  track: pass
+  kind: decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "Move v3compat's emulation code, allowlist generator and evidence into this repo, or keep them in v3compat and use the runtime as a library."
+  notes: "Open question 3 of the design."
+
+- id: pass-avx2-hosted
+  title: "AVX2 code hosted unchanged"
+  track: pass
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [core-runtime, core-launcher, pass-avx2-home]
+  replaced_by: []
+  lane: lab
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "v3compat's C emulation runs as a pass of the runtime without changes, producing the same translated code."
+  notes: "Done when: the v3compat gates of the design pass (identical emitted blocks, semantic-hw, allowlist-check, status 86, exec tests, stress counts, verify mode). Migration steps 2 and 3."
+
+- id: pass-v3compat-switch
+  title: "v3compat ships from the runtime"
+  track: pass
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [pass-avx2-hosted, ops-release, core-cache-key]
+  replaced_by: []
+  lane: lab
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "v3compat's release is built from this runtime, with the same launcher name, variables and results."
+  notes: "Done when: the v3compat gates pass on AVX2 runners and in the Ivy Bridge A/B, and a release is cut. Migration step 4."
+
+- id: pass-avx2-rust
+  title: "Port AVX2 pass parts to Rust"
+  track: pass
+  kind: change
+  state: parked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [pass-v3compat-switch]
+  replaced_by: []
+  lane: local
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "Optional: move exec policy, then instruction classification and the allowlist lookup, to Rust one piece at a time."
+  notes: "Each piece gated by the v3compat gates. The expansions stay C unless a reason appears."
+
+- id: pass-syscall-redirect
+  title: "Syscall redirect pass"
+  track: pass
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [core-runtime]
+  replaced_by: []
+  lane: windows-ci
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "Every app syscall leaves translated code and reaches the kernel (or, inside gVisor, the Sentry) through one route the engine can vet."
+  notes: "Done when: the corpus runs in gvisor-windows' translated mode with app bytes byte-exact (textcmp) and the tripwire on."
+
+- id: pass-segment
+  title: "Segment pass for gVisor"
+  track: pass
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [core-runtime, gate-dr-spike]
+  replaced_by: []
+  lane: windows-ci
+  start: ""
+  end: ""
+  folded: []
+  overview: false
+  plain: "Rewrites the app's segment-relative memory operands if the spike shows the sandbox needs it; DynamoRIO's own segment use is a fork or engine matter."
+  notes: "Only if the spike's write-up calls for app-segment work in the client."
+
+- id: ops-gvisor-translated
+  title: "Translated mode in gvisor-windows"
+  track: ops
+  kind: change
+  state: blocked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ""
+  headline: ""
+  depends_on: [pass-syscall-redirect, ops-release]
+  replaced_by: []
+  lane: windows-ci
+  start: ""
+  end: ""
+  folded: []
+  overview: true
+  plain: "gvisor-windows runs a container's programs under this runtime's product inside the sandbox, as an opt-in mode."
+  notes: "Done when: gvisor-windows' podman and runsc suites pass in translated mode, with numbers for startup, slowdown and memory."

@@ -1,0 +1,8 @@
+[package]
+name = "rrt-unwind"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Code and data ranges of ELF files from their unwind tables (gvisor-windows ADR 0042)."
+
+[dependencies]

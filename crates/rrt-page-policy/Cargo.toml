@@ -1,0 +1,8 @@
+[package]
+name = "rrt-page-policy"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Lazy per-page handling decisions from page facts."
+
+[dependencies]

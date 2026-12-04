@@ -1,0 +1,8 @@
+[package]
+name = "rrt-dr"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Safe wrapper over DynamoRIO's client API."
+
+[dependencies]

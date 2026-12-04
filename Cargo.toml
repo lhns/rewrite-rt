@@ -1,0 +1,11 @@
+# Skeleton of the layout in docs/design.md ("Crates"). No code yet; not built.
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+# Client code never unwinds (docs/design.md, "Safety rules").
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

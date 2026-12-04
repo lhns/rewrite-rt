@@ -1,0 +1,8 @@
+[package]
+name = "rrt-x86"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "x86-64 decoder wrapper on iced-x86, for offline analysis and differential tests."
+
+[dependencies]

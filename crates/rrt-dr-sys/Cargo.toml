@@ -1,0 +1,8 @@
+[package]
+name = "rrt-dr-sys"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Raw bindgen bindings to the pinned DynamoRIO fork, plus a C shim for its macros."
+
+[dependencies]

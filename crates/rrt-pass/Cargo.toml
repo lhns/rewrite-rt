@@ -1,0 +1,8 @@
+[package]
+name = "rrt-pass"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The Pass trait and the rrt_pass_v1 C ABI."
+
+[dependencies]

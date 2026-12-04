@@ -1,0 +1,20 @@
+# Tech tree of rewrite-rt (tech-tree skill). Source: docs/roadmap/nodes.yaml; pages are generated.
+nodes: docs/roadmap/nodes.yaml
+page: docs/roadmap.md
+
+tracks:
+  gate:     {name: "gate", scope: "the build decision and the gvisor-windows spike it waits on"}
+  analysis: {name: "analysis", scope: "standalone crates (decoder, unwind ranges, page policy, learned lists) and the shared corpus"}
+  dr:       {name: "DynamoRIO layer", scope: "raw bindings and the safe wrapper over the pinned fork"}
+  core:     {name: "runtime", scope: "pass interface, composition, exec policy, launcher, cache key"}
+  pass:     {name: "passes", scope: "avx2 (from v3compat), syscall-redirect, segment"}
+  ops:      {name: "operations", scope: "CI, link checks, releases, consumers"}
+
+kinds:
+  change: {}
+  spike: {shape: slant}
+  decision: {shape: hexagon, owner_gate: true}
+
+# local: a developer machine; ci-linux: GitHub Linux runners; lab: v3compat's stress lab and Ivy Bridge host;
+# windows-ci: gvisor-windows' Windows CI; owner: the owner.
+lanes: [local, ci-linux, lab, windows-ci, owner, none]
