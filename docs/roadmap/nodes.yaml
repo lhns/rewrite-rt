@@ -59,12 +59,12 @@
   title: "Shared x86 decoder wrapper"
   track: analysis
   kind: change
-  state: next
+  state: blocked
   outcome: unrated
   evidence: []
   verdict_quote: ""
   headline: ""
-  depends_on: []
+  depends_on: [analysis-go-consumers]
   replaced_by: []
   lane: local
   start: ""
@@ -72,7 +72,7 @@
   folded: []
   overview: false
   plain: "One place that decodes x86-64 bytes with iced-x86 the way the code/data rule needs, for tools and tests (never for executed code inside DynamoRIO)."
-  notes: "Done when: the instruction classes of the data test are exposed and tested against capstone's or DR's results on the corpus."
+  notes: "Done when: the instruction classes of the data test are exposed and tested against capstone's or DR's results on the corpus. Waits on the Go question: if the build gate stays shut, the Go engine is its only consumer."
 
 - id: analysis-unwind-ranges
   title: "Code and data from unwind tables"

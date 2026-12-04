@@ -9,7 +9,7 @@ Scope: standalone crates (decoder, unwind ranges, page policy, learned lists) an
 <!-- BEGIN GENERATED: track-analysis -->
 ```mermaid
 flowchart TB
-    analysis_decoder["○ Shared x86 decoder<br/>wrapper"]
+    analysis_decoder["⛔ Shared x86 decoder<br/>wrapper"]
     analysis_corpus["○ Shared test corpus"]
     analysis_unwind_ranges["⛔ Code and data from<br/>unwind tables"]
     analysis_page_policy["⛔ Lazy per-page policy"]
@@ -36,8 +36,8 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class analysis_decoder,analysis_corpus next
-    class analysis_unwind_ranges,analysis_page_policy,analysis_learned_lists blocked
+    class analysis_decoder,analysis_unwind_ranges,analysis_page_policy,analysis_learned_lists blocked
+    class analysis_corpus next
 ```
 <!-- END GENERATED: track-analysis -->
 
@@ -46,7 +46,7 @@ flowchart TB
 <!-- BEGIN GENERATED: table-analysis -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `analysis-decoder` | Shared x86 decoder wrapper | change | local | next | unrated |  |  |  |  |  |  |  |
+| `analysis-decoder` | Shared x86 decoder wrapper | change | local | blocked | unrated |  |  | analysis-go-consumers |  |  |  |  |
 | `analysis-unwind-ranges` | Code and data from unwind tables | change | local | blocked | unrated |  |  | analysis-decoder, analysis-corpus |  |  |  |  |
 | `analysis-corpus` | Shared test corpus | change | ci-linux | next | unrated |  |  |  |  |  |  |  |
 | `analysis-go-consumers` | Go engine use of crates | decision | owner | next | n/a |  |  |  |  |  |  |  |
@@ -57,7 +57,7 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
-| `analysis-decoder` | Shared x86 decoder wrapper |  |  | One place that decodes x86-64 bytes with iced-x86 the way the code/data rule needs, for tools and tests (never for executed code inside DynamoRIO). | Done when: the instruction classes of the data test are exposed and tested against capstone's or DR's results on the corpus. |  |  |  |  |
+| `analysis-decoder` | Shared x86 decoder wrapper |  |  | One place that decodes x86-64 bytes with iced-x86 the way the code/data rule needs, for tools and tests (never for executed code inside DynamoRIO). | Done when: the instruction classes of the data test are exposed and tested against capstone's or DR's results on the corpus. Waits on the Go question: if the build gate stays shut, the Go engine is its only consumer. |  |  |  |  |
 | `analysis-unwind-ranges` | Code and data from unwind tables |  |  | Finds which bytes of a file's executable sections no unwind entry covers and whether a site there looks like data, as gvisor-windows ADR 0042 does in Go. | Done when: gvisor-windows' numbers reproduce (all 506 real syscalls outside FDEs in ld-musl and Debian 12 libc classify as code, all 229 sites in libcrypto 3.3's gaps as data), with fuzzers on the parser and the rule. |  |  |  |  |
 | `analysis-corpus` | Shared test corpus |  |  | Small programs that break naive rewriters (data in code, OpenSSL tables in .text, JIT, unpackers, syscalls outside unwind info), with expected results, built in CI. | Done when: jitdata, texttable, clone3, muslcxx, the packed static loop and the OpenSSL 3.3 known answers build and pass natively in CI, third-party binaries fetched by digest. |  |  |  |  |
 | `analysis-go-consumers` | Go engine use of crates |  |  | gvisor-windows' patcher is Go: call the Rust crate through a C ABI, or keep the rule in Go and share only the corpus. | Open question 4 of the design. |  |  |  |  |

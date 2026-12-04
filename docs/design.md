@@ -171,13 +171,18 @@ No in-process embedding: v3compat does not use static attach, and DR's static re
 drmgr orders events; these rules make passes from different products safe to combine. The runtime checks the
 declarations at init and refuses to start (stderr message, status 87) on a conflict.
 
-1. **Phases.** The runtime registers one app2app event and runs passes by phase: `lower` (operand rewrites, such as a
-   segment operand turned into a plain address), then `expand` (replacing instructions), then `observe` (counters;
-   inserts no app-visible change). Within a phase, passes run in the product's fixed order.
+1. **Phases.** The runtime registers one app2app event and runs passes by phase: `audit` (sees every original
+   instruction before anything is rewritten and may only refuse it), `lower` (operand rewrites, such as a segment
+   operand turned into a plain address), then `expand` (replacing instructions), then `observe` (counters; inserts no
+   app-visible change). Within a phase, passes run in the product's fixed order. `avx2`'s allowlist check is an audit:
+   today `event_app2app` looks up every app instruction, native ones included, so the audit cannot shrink to the
+   opcodes the pass expands.
 2. **One owner per instruction.** An `expand` pass declares the DR opcodes it may claim. Two enabled passes may not
    declare the same opcode; `claims()` only narrows within the declaration. A `lower` pass declares operand kinds (for
    example `fs`/`gs` memory operands) and leaves opcodes alone. `syscall`, `int 0x80` and `sysenter` belong to the
-   runtime's syscall path, never to an `expand` pass.
+   runtime's syscall path, never to an `expand` pass. `cpuid` belongs to the runtime: passes contribute feature bits
+   to set or clear (`avx2` sets the v3 bits), and the runtime always hides FSGSBASE, which protects DR's own segment
+   (v3compat ADR 0008) whatever passes a product has.
 3. **Scratch state.** Raw TLS slots are allocated once by the runtime and handed out per pass in declaration order, so
    the TLS layout (part of the cache key) is a function of the pass set. An expansion saves and restores every
    register and flag it uses around the instruction it replaces, as v3compat's expansions do; nothing it allocates is
@@ -204,18 +209,26 @@ These are not AVX2-specific and live in `rrt-core`:
 - **Module ranges and stored translations**: blocks outside module images store their translations at emit
   (`DR_EMIT_STORE_TRANSLATIONS`), as v3compat's client does.
 - **Undecodable bytes**: the SIGILL rule (refuse bytes DR cannot decode; a decoded `ud2` is the program's own).
-- **DR option defaults**: `-no_enable_reset` (v3compat ADR 0010), `-no_ignore_syscalls` (ADR 0011), `-disable_traces`.
+- **`cpuid`**, as in rule 2.
+- **DR option defaults**, as v3compat's launcher passes them: `-code_api -no_enable_reset -disable_traces
+  -no_ignore_syscalls` (v3compat ADRs 0010, 0011; traces off by the owner's decision of 2026-11-27), then the user's
+  options; with the cache also `-pcache_dir`, `-pcache_mode`, `-stable_reach` and the verify and stats switches.
 - **Stats and audit** switches, per pass.
 
 Exit statuses:
 
 | status | owner | meaning |
 |---|---|---|
-| 86 | `avx2` | a form off the audited list was executed (v3compat ADR 0001, 0008) |
+| 86 | `avx2` | a form off the audited list was executed (v3compat ADR 0001, 0008); also, today, a failed client init and undecodable bytes (below) |
 | 87 | launcher, runtime | an exec that cannot run correctly, a pass conflict, or a bad configuration |
 | 88 | runtime | translation cache verify mode found a difference |
 | 89 | fork | a vfork child was killed holding a DR lock (v3compat plan, "Open items") |
 | 90+ | further passes | one each, assigned in this table |
+
+Today v3compat's client also exits 86 when `expand_init` or `exec_policy_init` fails and when the SIGILL rule refuses
+undecodable bytes. Exec policy and the SIGILL rule move into the runtime, so the v3compat product keeps 86 for all three
+(the product maps runtime refusals to its status); a product without `avx2` uses 87 for init failures and its own
+status for undecodable bytes. Open question 11.
 
 ### Launcher and configuration
 
@@ -279,7 +292,8 @@ Code in a client runs inside the app's process on DR's stacks, with the app's li
 3. **No thread-locals.** `#[thread_local]` and anything using `%fs`-based TLS would read the app's thread pointer. Use
    `TlsField` (drmgr TLS fields) or `RawTls`. The link check rejects `.tdata`/`.tbss` and `__tls_get_addr`.
 4. **No libc in callbacks.** The client links with `-nostdlib`, as v3compat's does; `memcpy`/`memset` resolve to
-   libdynamorio's exports. The link check allows only undefined symbols exported by `libdynamorio.so` and the DR
+   DR's own routines (`core/arch/x86/memfuncs.asm`), as for v3compat's `-nostdlib` client today (that they resolve
+   from libdynamorio's exports at the pin is inferred from v3compat linking, not read in the fork). The link check allows only undefined symbols exported by `libdynamorio.so` and the DR
    extensions in use. A C or C++ pass that needs libc must say so in its declaration and is then loaded through DR's
    private loader (its own libc copy); no pass in this design does, and v3compat's `-persist` failure
    (`undefined symbol __memcpy_chk`) shows why it is avoided.
@@ -365,21 +379,26 @@ table), and known answers.
 Only after the gate opens. Each step ends at a gate; a step that fails it stops the migration, and v3compat keeps
 shipping its C client meanwhile.
 
-The gate set, "v3compat gates" below: identical emitted blocks against v3compat's client at the same fork pin over
-duckdb, Node, javac and the corpus (cache entries written by both in writer mode and diffed by module and offset with
-`test/pcache_tool.py`); `semantic-hw` and `semantic-hw-full`; `allowlist-check` and `test/sem/refused.txt` exact;
+The gate set, "v3compat gates" below: emitted blocks equal to v3compat's client's at the same fork pin over duckdb,
+Node, javac and the corpus, after normalising what legitimately differs between the two builds (offsets of helpers in
+the client library, raw TLS offsets). Both write cache entries in writer mode; `test/pcache_tool.py diff` today refuses
+files whose keys differ and compares only two layouts of one build, so it needs a cross-build mode that ignores the key
+and normalises those value records (tool work, part of the step). Then: `semantic-hw` and `semantic-hw-full`; `allowlist-check` and `test/sem/refused.txt` exact;
 status 86 on a form off the list and the `V3COMPAT_AUDIT` listing; exec tests (87, `EPERM`, `ENOEXEC`); duckdb output
 hashes; the stress set with counts no worse than v3compat's README at its pin (duckdb 0 of 240, signal stress 0 of
 1,300, `regstress` 0 of 1,020, the short loop 0 of 4,500); cache verify mode clean.
 
-1. **Runtime without passes.** `rrt-core` with an empty pass set against DR alone and v3compat's empty client
-   (`lab/nullclient`): `regstress` and signal stress at the counts above, startup within noise of the empty client.
+1. **Runtime without passes.** `rrt-core` with an empty pass set, compared cell by cell with DR alone and v3compat's
+   empty client (`lab/nullclient`) on the stress cells those run (`regstress` 0 of 1,020 on DR alone; the signal
+   stress), not with the client's counts: `regstress ... fmajit sig` fails about 10% on DR alone and on the empty
+   client (plan, `fork-fmajit-bare`) and is a client-only cell. Startup within noise of the empty client.
 2. **Host the avx2 code unchanged.** `client.c`'s block loop, `expand.c`, `allow.c`, `allowlist.inc`, `str.h` and the
    avxemu archive become the C pass `avx2` behind `rrt_pass_v1`; `execpolicy.c`, the module ranges and the SIGILL rule
    move into `rrt-core` (C first, linked into the product). Gate: v3compat gates.
 3. **Move the generator and evidence.** `test/allow/` (gen.py, regen.sh, policy.tsv), `docs/allowlist.md` and the
-   semantic suite wiring move with the pass (open question 3: where the pass lives). Gate: `regen.sh` reproduces
-   `allowlist.inc` byte for byte.
+   semantic suite wiring move with the pass (open question 3: where the pass lives). Gate: `gen.py build` from the
+   committed evidence reproduces `allowlist.inc` byte for byte, and `allowlist-check` passes. A full `regen.sh` needs
+   an Ivy Bridge host and CI's AVX2 probe artifact; it is rerun only when DR or XED changes (ADR 0008).
 4. **v3compat ships from the runtime.** v3compat's CMake pins rewrite-rt as it pins avxemu, and builds the `v3compat`
    product; the launcher keeps the name `v3compat-run` and every `V3COMPAT_*` variable. Gate: v3compat gates on AVX2
    runners and the Ivy Bridge A/B, then a release.
@@ -436,7 +455,8 @@ What a pass can and cannot do there:
    If the spike fails, is extracting `rrt-unwind`, `rrt-x86` and the corpus still wanted?
 2. **The fork pin.** One pin owned here once v3compat ships from the runtime; until then, who runs ADR 0003's gate when
    a fix is needed by one consumer only? Does gvisor-windows' translated mode need the same fix line, or may it pin a
-   newer commit?
+   newer commit? With one pin, a move for the gVisor product drags `avx2`'s evidence along: ADR 0008 makes a DR bump
+   rerun the allowlist regen (Ivy Bridge and AVX2 hardware), and CI fails until then.
 3. **Where the avx2 pass lives.** In this repo (`passes/avx2`, with its generator and evidence) or in v3compat, which
    would then pin this runtime as a library? v3compat's ADRs, plan and labs stay in v3compat either way.
 4. **Go consumers.** winstub and `pkg/sentry/mm/elfdata` are Go. Should the engine call `rrt-unwind` through a C ABI
@@ -451,4 +471,5 @@ What a pass can and cannot do there:
 9. **Corrosion and Rust in the build.** Acceptable as new build dependencies of v3compat's release (Rust toolchain,
    Corrosion), or should the product `.so` be linked by a plain CMake custom command?
 10. **Licence** of this repo (v3compat is Apache-2.0).
-11. **Exit statuses** 87-89 shared across products: keep v3compat's numbers for every product?
+11. **Exit statuses** 87-89 shared across products: keep v3compat's numbers for every product? And is the mapping
+    above right (v3compat keeps 86 for init failures and undecodable bytes; other products use 87 and their own)?

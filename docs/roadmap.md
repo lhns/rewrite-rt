@@ -157,7 +157,7 @@ flowchart TB
 | DynamoRIO inside the gVisor sandbox | ▶ in progress | Runs DynamoRIO and v3compat-run as guest programs inside gvisor-windows, against a Linux control; first question is DynamoRIO's %gs TLS against the Windows TEB in the stub processes. |
 | Owner reviews this design | ○ next | The owner answers the open questions in docs/design.md (pin ownership, where the avx2 pass lives, Go consumers, plugin loading, licence). |
 | Build the runtime or not | ⛔ blocked | Build the runtime only if DynamoRIO runs in the sandbox, giving it a second consumer; otherwise extract only the standalone crates and leave v3compat as it is. |
-| Shared x86 decoder wrapper | ○ next | One place that decodes x86-64 bytes with iced-x86 the way the code/data rule needs, for tools and tests (never for executed code inside DynamoRIO). |
+| Shared x86 decoder wrapper | ⛔ blocked | One place that decodes x86-64 bytes with iced-x86 the way the code/data rule needs, for tools and tests (never for executed code inside DynamoRIO). |
 | Code and data from unwind tables | ⛔ blocked | Finds which bytes of a file's executable sections no unwind entry covers and whether a site there looks like data, as gvisor-windows ADR 0042 does in Go. |
 | Shared test corpus | ○ next | Small programs that break naive rewriters (data in code, OpenSSL tables in .text, JIT, unpackers, syscalls outside unwind info), with expected results, built in CI. |
 | Go engine use of crates | ○ next | gvisor-windows' patcher is Go: call the Rust crate through a C ABI, or keep the rule in Go and share only the corpus. |
@@ -183,10 +183,6 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-**local**
-
-- `analysis-decoder`: Shared x86 decoder wrapper
-
 **ci-linux**
 
 - `analysis-corpus`: Shared test corpus
@@ -235,7 +231,7 @@ _Nothing done yet._
 Each track has its own page with its tree, node table and per-node details.
 
 - [gate - gate](roadmap/tracks/gate.md): 3 nodes (1 in progress, 1 next, 1 blocked)
-- [analysis - analysis](roadmap/tracks/analysis.md): 6 nodes (3 next, 3 blocked)
+- [analysis - analysis](roadmap/tracks/analysis.md): 6 nodes (2 next, 4 blocked)
 - [dr - DynamoRIO layer](roadmap/tracks/dr.md): 2 nodes (2 blocked)
 - [core - runtime](roadmap/tracks/core.md): 4 nodes (4 blocked)
 - [pass - passes](roadmap/tracks/pass.md): 6 nodes (1 next, 4 blocked, 1 parked)
